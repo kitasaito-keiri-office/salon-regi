@@ -24,7 +24,6 @@
     obj[path[0]] = v;
     App.saveKv('settings');
     if (el.dataset.redraw) App.render();
-    else App.$('#brand').textContent = App.s.settings.storeName || 'サロンレジ';
   };
   function field(label, key, opts) {
     opts = opts || {};
@@ -38,7 +37,7 @@
   function storeView() {
     var st = App.s.settings;
     return '<section class="card"><h3>お店</h3>' +
-        field('店名（画面の左上と、会計王の補助摘要に入ります）', 'storeName') +
+        field('店名（会計王の補助摘要に入ります）', 'storeName') +
         '<div class="form2">' + field('予約表の開始時刻', 'openTime', { type: 'time' }) + field('予約表の終了時刻', 'closeTime', { type: 'time' }) + '</div>' +
         '<label>予約表の1コマ<select data-chg="set" data-k="slotMin" data-type="int">' +
           [15, 30, 60].map(function (n) { return '<option value="' + n + '"' + (Number(st.slotMin) === n ? ' selected' : '') + '>' + n + '分</option>'; }).join('') +

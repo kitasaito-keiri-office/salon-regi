@@ -74,7 +74,8 @@ h3 { margin: 20px 0 8px; font-size: 15px; color: var(--sub); font-weight: 600; }
   background: var(--panel); border-bottom: 1px solid var(--line);
   flex: none;
 }
-.brand { font-weight: 700; font-size: 17px; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand { display: flex; align-items: center; flex: none; }
+.brand img { display: block; height: 40px; width: auto; }
 #nav { display: flex; gap: 4px; flex: 1; justify-content: center; }
 #nav button { border: 0; background: transparent; min-width: 84px; font-size: 16px; color: var(--sub); border-radius: 10px; }
 #nav button.on { background: var(--accent); color: #fff; font-weight: 600; }

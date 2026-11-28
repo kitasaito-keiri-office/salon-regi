@@ -144,7 +144,6 @@
   App.render = function () {
     var v = App.views[App.view];
     if (v) v(App.$('#main'));
-    App.$('#brand').textContent = App.s.settings.storeName || 'サロンレジ';
   };
   App.actions.go = function (el) { App.go(el.dataset.view); };
 

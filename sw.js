@@ -1,11 +1,11 @@
 /* 電波が切れても開けるように、アプリの部品を iPad の中に置いておく。
    部品を直したら VERSION の数字を上げる（古い控えが入れ替わる）。 */
-var VERSION = 'salon-regi-v1';
+var VERSION = 'salon-regi-v2';
 var FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/db.js', 'js/kaikeio.js', 'js/square.js', 'js/app.js', 'js/register.js',
   'js/booking.js', 'js/sales.js', 'js/closing.js', 'js/settings.js',
-  'icons/icon-180.png', 'icons/icon-512.png'
+  'icons/icon-180.png', 'icons/icon-512.png', 'icons/logo-wide.png'
 ];
 
 self.addEventListener('install', function (e) {
