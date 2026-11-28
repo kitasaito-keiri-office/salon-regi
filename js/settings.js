@@ -1,16 +1,16 @@
-/* 設定（お店・スタッフ・メニュー・会計王の科目・バックアップ）。 */
+/* 設定（お店・メニュー・会計王の科目・バックアップ）。 */
 (function () {
   'use strict';
   var App = window.App, h = App.h, yen = App.yen;
   var tab = 'store';
 
   function tabs() {
-    return '<div class="seg tabs">' + [['store', 'お店'], ['staff', 'スタッフ'], ['menu', 'メニュー'], ['kaikeio', '会計王'], ['backup', 'バックアップ']].map(function (x) {
+    return '<div class="seg tabs">' + [['store', 'お店'], ['menu', 'メニュー'], ['kaikeio', '会計王'], ['backup', 'バックアップ']].map(function (x) {
       return '<button class="' + (tab === x[0] ? 'on' : '') + '" data-act="st-tab" data-t="' + x[0] + '">' + x[1] + '</button>';
     }).join('') + '</div>';
   }
   App.views.settings = function (main) {
-    var body = tab === 'store' ? storeView() : tab === 'staff' ? staffView() : tab === 'menu' ? menuView() : tab === 'kaikeio' ? kaikeioView() : backupView();
+    var body = tab === 'store' ? storeView() : tab === 'menu' ? menuView() : tab === 'kaikeio' ? kaikeioView() : backupView();
     main.innerHTML = '<div class="page narrow">' + tabs() + body + '</div>';
   };
   App.actions['st-tab'] = function (el) { tab = el.dataset.t; App.render(); };
@@ -49,39 +49,6 @@
         '<p class="note">金額はすべて税込で扱います。カードの決済そのものは Square の端末で行います。</p>' +
       '</section>';
   }
-
-  /* ---------- スタッフ ---------- */
-  function staffView() {
-    var rows = App.s.staff.map(function (x) {
-      var colors = App.STAFF_COLORS.map(function (c) {
-        return '<button class="dot' + (x.color === c ? ' on' : '') + '" style="--c:' + c + '" data-act="sf-color" data-id="' + h(x.id) + '" data-c="' + c + '" aria-label="色"></button>';
-      }).join('');
-      return '<div class="list-row' + (x.active === false ? ' off' : '') + '">' +
-        '<input type="text" value="' + h(x.name) + '" data-chg="sf-name" data-id="' + h(x.id) + '" aria-label="スタッフ名" autocomplete="off">' +
-        '<div class="dots">' + colors + '</div>' +
-        '<button data-act="sf-toggle" data-id="' + h(x.id) + '">' + (x.active === false ? '表示する' : '休止') + '</button>' +
-        '<button class="danger-text" data-act="sf-del" data-id="' + h(x.id) + '">削除</button></div>';
-    }).join('');
-    return '<section class="card"><h3>スタッフ</h3>' + (rows || '<p class="empty">スタッフがいません</p>') +
-      '<button class="primary" data-act="sf-add">＋ スタッフを追加</button>' +
-      '<p class="note">「休止」にすると、会計と予約表の選択肢から外れます（過去の売上はそのまま残ります）。</p></section>';
-  }
-  function staffOf(el) { return App.staffById(el.dataset.id); }
-  App.actions['sf-add'] = function () {
-    var n = App.s.staff.length;
-    App.s.staff.push({ id: App.uid(), name: 'スタッフ' + (n + 1), color: App.STAFF_COLORS[n % App.STAFF_COLORS.length], active: true });
-    App.saveKv('staff'); App.render();
-  };
-  App.changes['sf-name'] = function (el) { var x = staffOf(el); if (x) { x.name = el.value.trim() || x.name; App.saveKv('staff'); } };
-  App.actions['sf-color'] = function (el) { var x = staffOf(el); if (x) { x.color = el.dataset.c; App.saveKv('staff'); App.render(); } };
-  App.actions['sf-toggle'] = function (el) { var x = staffOf(el); if (x) { x.active = x.active === false; App.saveKv('staff'); App.render(); } };
-  App.actions['sf-del'] = function (el) {
-    var x = staffOf(el); if (!x) return;
-    App.confirm('「' + x.name + '」を削除します。過去の売上の担当名は残ります。', '削除する', function () {
-      App.s.staff = App.s.staff.filter(function (y) { return y.id !== x.id; });
-      App.saveKv('staff'); App.render();
-    }, true);
-  };
 
   /* ---------- メニュー ---------- */
   function menuView() {
@@ -189,7 +156,7 @@
         '<label class="filebtn">バックアップのファイルを選ぶ<input type="file" accept=".json,application/json" data-chg="bk-import" hidden></label>' +
       '</section>';
   }
-  var KEYS = ['settings', 'cats', 'menu', 'staff'];
+  var KEYS = ['settings', 'cats', 'menu'];
   var LISTS = ['sales', 'reservations', 'cashMoves', 'closings'];
   App.actions['bk-export'] = function () {
     var data = { app: 'salon-regi', version: 1, savedAt: App.today() + ' ' + App.nowTime() };

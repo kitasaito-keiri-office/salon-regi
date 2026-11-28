@@ -13,22 +13,6 @@
     var card = App.sum(ok, function (x) { return x.pay === 'card' ? x.total : 0; });
     return { cash: cash, card: card, total: cash + card, count: ok.length };
   }
-  function byStaff(list) {
-    var map = {};
-    live(list).forEach(function (x) {
-      var key = x.staffId || '';
-      var e = map[key] || (map[key] = { name: x.staffId ? (x.staffName || App.staffName(x.staffId)) : '指名なし', total: 0, count: 0 });
-      e.total += x.total; e.count += 1;
-    });
-    return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return b.total - a.total; });
-  }
-  function staffTable(list) {
-    var rows = byStaff(list);
-    if (!rows.length) return '';
-    return '<table class="tbl small"><thead><tr><th>担当</th><th class="r">客数</th><th class="r">売上</th></tr></thead><tbody>' +
-      rows.map(function (r) { return '<tr><td>' + h(r.name) + '</td><td class="r">' + r.count + '</td><td class="r">' + yen(r.total) + '</td></tr>'; }).join('') +
-      '</tbody></table>';
-  }
   function cards(t) {
     return '<div class="stats">' +
       '<div class="stat"><span>売上合計</span><b>' + yen(t.total) + '</b></div>' +
@@ -56,7 +40,7 @@
       var items = x.items.map(function (i) { return i.name + (i.qty > 1 ? '×' + i.qty : ''); }).join('・');
       return '<tr class="tap' + (x.voided ? ' void' : '') + '" data-act="sl-open" data-id="' + h(x.id) + '">' +
         '<td>' + x.no + '</td><td>' + h(x.time) + '</td><td>' + h(x.customer || '—') + '</td>' +
-        '<td>' + h(x.staffName || '—') + '</td><td class="items">' + h(items) + '</td>' +
+        '<td class="items">' + h(items) + '</td>' +
         '<td><span class="tag ' + x.pay + '">' + (x.pay === 'cash' ? '現金' : 'カード') + '</span>' + (x.voided ? '<span class="tag voided">取消</span>' : '') + '</td>' +
         '<td class="r">' + yen(x.total) + '</td></tr>';
     }).join('');
@@ -68,8 +52,7 @@
         '<strong class="tb-title">' + App.dateLabel(day) + '</strong>' +
       '</div>' + cards(t) +
       (list.length
-        ? '<table class="tbl"><thead><tr><th>番号</th><th>時刻</th><th>お客様</th><th>担当</th><th>内容</th><th>支払</th><th class="r">金額</th></tr></thead><tbody>' + rows + '</tbody></table>' +
-          '<h3>担当別</h3>' + staffTable(list)
+        ? '<table class="tbl"><thead><tr><th>番号</th><th>時刻</th><th>お客様</th><th>内容</th><th>支払</th><th class="r">金額</th></tr></thead><tbody>' + rows + '</tbody></table>'
         : '<p class="empty">この日の会計はまだありません</p>');
   }
   App.actions['sl-move'] = function (el) { day = App.addDays(day, Number(el.dataset.d)); App.render(); };
@@ -85,7 +68,7 @@
     }).join('');
     App.modal(
       '<h2>会計 ' + x.no + '番' + (x.voided ? '（取消済み）' : '') + '</h2>' +
-      '<p class="note">' + App.dateLabel(x.date) + ' ' + h(x.time) + '　／　' + h(x.customer || 'お客様名なし') + '　／　担当 ' + h(x.staffName || 'なし') + '</p>' +
+      '<p class="note">' + App.dateLabel(x.date) + ' ' + h(x.time) + '　／　' + h(x.customer || 'お客様名なし') + '</p>' +
       '<table class="tbl small"><tbody>' + lines +
         (x.discount ? '<tr><td>値引' + (x.discountLabel ? ' ' + h(x.discountLabel) : '') + '</td><td></td><td class="r">−' + yen(x.discount) + '</td></tr>' : '') +
         '<tr class="strong"><td>合計（税込）</td><td></td><td class="r">' + yen(x.total) + '</td></tr>' +
@@ -126,8 +109,7 @@
       '<strong class="tb-title">' + Number(month.slice(0, 4)) + '年' + Number(month.slice(5)) + '月</strong></div>' + cards(t) +
       (rows
         ? '<table class="tbl"><thead><tr><th>日付</th><th class="r">客数</th><th class="r">現金</th><th class="r">カード</th><th class="r">合計</th></tr></thead><tbody>' + rows +
-          '<tr class="strong"><td>合計</td><td class="r">' + t.count + '</td><td class="r">' + yen(t.cash) + '</td><td class="r">' + yen(t.card) + '</td><td class="r">' + yen(t.total) + '</td></tr></tbody></table>' +
-          '<h3>担当別</h3>' + staffTable(list)
+          '<tr class="strong"><td>合計</td><td class="r">' + t.count + '</td><td class="r">' + yen(t.cash) + '</td><td class="r">' + yen(t.card) + '</td><td class="r">' + yen(t.total) + '</td></tr></tbody></table>'
         : '<p class="empty">この月の会計はまだありません</p>');
   }
   App.changes['sl-month'] = function (el) { if (el.value) { month = el.value; App.render(); } };

@@ -4,7 +4,7 @@
   var App = window.App, h = App.h, yen = App.yen;
 
   function newTicket() {
-    return { items: [], staffId: '', customer: '', discountYen: 0, discountPct: 0, resvId: null };
+    return { items: [], customer: '', discountYen: 0, discountPct: 0, resvId: null };
   }
   App.ticket = newTicket();
   App.newTicket = newTicket;
@@ -21,7 +21,6 @@
     var s = App.s, t = App.ticket;
     if (!catId || !s.cats.some(function (c) { return c.id === catId; })) catId = s.cats.length ? s.cats[0].id : null;
     var tot = App.ticketTotals(t);
-    var staff = App.activeStaff();
 
     var cats = s.cats.map(function (c) {
       return '<button class="cat' + (c.id === catId ? ' on' : '') + '" data-act="reg-cat" data-id="' + h(c.id) + '">' + h(c.name) + '</button>';
@@ -38,10 +37,6 @@
         '<div class="tl-amt">' + yen(i.price * i.qty) + '</div></div>';
     }).join('') : '<p class="empty">左のメニューを押して追加します</p>';
 
-    var staffChips = staff.map(function (st) {
-      return '<button class="chip' + (t.staffId === st.id ? ' on' : '') + '" style="--c:' + h(st.color) + '" data-act="reg-staff" data-id="' + h(st.id) + '">' + h(st.name) + '</button>';
-    }).join('');
-
     var discountLabel = t.discountPct ? '値引 ' + t.discountPct + '%' : '値引';
     var canPay = t.items.length > 0 && tot.total >= 0;
 
@@ -56,7 +51,6 @@
         '<aside class="reg-ticket">' +
           (t.resvId ? '<div class="tk-from">予約からの会計</div>' : '') +
           '<input class="tk-customer" type="text" placeholder="お客様名（任意）" value="' + h(t.customer) + '" data-inp="reg-customer" autocomplete="off">' +
-          '<div class="chips"><span class="chips-label">担当</span>' + staffChips + '</div>' +
           '<div class="tk-lines">' + lines + '</div>' +
           '<div class="tk-sum">' +
             '<div><span>小計</span><span>' + yen(tot.subtotal) + '</span></div>' +
@@ -88,10 +82,6 @@
     var t = App.ticket, i = Number(el.dataset.i), line = t.items[i]; if (!line) return;
     line.qty += Number(el.dataset.d);
     if (line.qty <= 0) t.items.splice(i, 1);
-    App.render();
-  };
-  App.actions['reg-staff'] = function (el) {
-    App.ticket.staffId = App.ticket.staffId === el.dataset.id ? '' : el.dataset.id;
     App.render();
   };
   App.inputs['reg-customer'] = function (el) { App.ticket.customer = el.value; };
@@ -209,7 +199,6 @@
       id: App.uid(),
       no: App.salesOn(date).length + 1,
       date: date, time: App.nowTime(), ts: Date.now(),
-      staffId: t.staffId, staffName: t.staffId ? App.staffName(t.staffId) : '',
       customer: t.customer.trim(),
       items: t.items.map(function (i) { return { menuId: i.menuId, catId: i.catId, name: i.name, price: i.price, qty: i.qty }; }),
       subtotal: tot.subtotal, discount: tot.discount,

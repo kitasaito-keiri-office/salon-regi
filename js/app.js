@@ -56,8 +56,6 @@
       startSlipNo: 1, outputFee: true, format: 'xlsx'
     }
   };
-  var STAFF_COLORS = ['#2f6f6a', '#b4546a', '#5b6bb0', '#b9822f', '#6a8f3c', '#8a5aa8', '#3e86a8', '#a8603e'];
-  App.STAFF_COLORS = STAFF_COLORS;
 
   function sampleMasters() {
     var cats = [
@@ -71,11 +69,10 @@
       m('m5', 'c2', 'カラー（全体）', 6600, 90), m('m6', 'c2', 'リタッチ', 4950, 60), m('m7', 'c2', '白髪染め', 5500, 90),
       m('m8', 'c3', 'パーマ', 7700, 120), m('m9', 'c3', '縮毛矯正', 13200, 180),
       m('m10', 'c4', 'トリートメント', 3300, 30), m('m11', 'c4', 'ヘッドスパ', 3300, 30),
-      m('m12', 'c5', 'シャンプー・ブロー', 2200, 30), m('m13', 'c5', '指名料', 550, 0),
+      m('m12', 'c5', 'シャンプー・ブロー', 2200, 30),
       m('m14', 'c6', 'シャンプー（店販）', 2750, 0), m('m15', 'c6', 'トリートメント（店販）', 3080, 0)
     ];
-    var staff = [{ id: 's1', name: 'スタッフ1', color: STAFF_COLORS[0], active: true }];
-    return { cats: cats, menu: menu, staff: staff };
+    return { cats: cats, menu: menu };
   }
 
   function merge(base, over) {
@@ -97,12 +94,11 @@
       Store.STORES.forEach(function (name, i) { if (name !== 'kv') s[name] = res[i] || []; });
       (res[Store.STORES.indexOf('kv')] || []).forEach(function (r) { kv[r.id] = r.value; });
       s.settings = merge(DEFAULT_SETTINGS, kv.settings);
-      var first = !kv.cats && !kv.menu && !kv.staff;
+      var first = !kv.cats && !kv.menu;
       var sample = sampleMasters();
       s.cats = kv.cats || sample.cats;
       s.menu = kv.menu || sample.menu;
-      s.staff = kv.staff || sample.staff;
-      if (first) return Promise.all(['settings', 'cats', 'menu', 'staff'].map(App.saveKv));
+      if (first) return Promise.all(['settings', 'cats', 'menu'].map(App.saveKv));
     });
   };
 
@@ -122,9 +118,6 @@
   };
 
   /* ---------- マスタの引き当て ---------- */
-  App.staffById = function (id) { return App.s.staff.find(function (x) { return x.id === id; }) || null; };
-  App.staffName = function (id) { var st = App.staffById(id); return st ? st.name : '指名なし'; };
-  App.activeStaff = function () { return App.s.staff.filter(function (x) { return x.active !== false; }); };
   App.menuById = function (id) { return App.s.menu.find(function (x) { return x.id === id; }) || null; };
   App.salesOn = function (date) {
     return App.s.sales.filter(function (x) { return x.date === date; })

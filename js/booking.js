@@ -1,4 +1,4 @@
-/* 予約表（1日を、担当ごとの列と時間の行で見る）。 */
+/* 予約表（1日を時間の行で見る。スタッフは1人なので列は1本）。 */
 (function () {
   'use strict';
   var App = window.App, h = App.h;
@@ -41,9 +41,6 @@
     var all = resvOn(bookDate);
     var live = all.filter(function (r) { return r.status !== 'cancel'; });
     var cancelled = all.filter(function (r) { return r.status === 'cancel'; });
-    var cols = App.activeStaff().map(function (x) { return { id: x.id, name: x.name, color: x.color }; });
-    cols.push({ id: '', name: '指名なし', color: '#8a8178' });
-    var colIds = cols.map(function (c) { return c.id; });
     var height = Math.ceil((close - open) / slot) * ROW_H;
     var px = function (min) { return (min - open) / slot * ROW_H; };
 
@@ -52,37 +49,30 @@
       times += '<div class="bk-time" style="top:' + px(t) + 'px">' + (t % 60 === 0 || slot >= 30 ? App.fromMin(t) : '') + '</div>';
     }
 
-    var colsHtml = cols.map(function (c) {
+    var colsHtml = (function () {
       var slots = '';
       for (var t = open; t < close; t += slot) {
         slots += '<button class="bk-slot' + (t % 60 === 0 ? ' hour' : '') + '" style="top:' + px(t) + 'px;height:' + ROW_H + 'px" ' +
-          'data-act="bk-slot" data-staff="' + h(c.id) + '" data-time="' + App.fromMin(t) + '" aria-label="' + h(c.name) + ' ' + App.fromMin(t) + ' に予約を追加"></button>';
+          'data-act="bk-slot" data-time="' + App.fromMin(t) + '" aria-label="' + App.fromMin(t) + ' に予約を追加"></button>';
       }
-      var mine = live.filter(function (r) {
-        return (colIds.indexOf(r.staffId || '') >= 0 ? (r.staffId || '') : '') === c.id;
-      });
-      var blocks = layout(mine).map(function (b) {
+      var blocks = layout(live).map(function (b) {
         var r = b.r, start = Math.max(open, App.toMin(r.start));
         var end = Math.min(close, App.toMin(r.start) + Math.max(15, r.minutes || 0));
         if (end <= open || start >= close) return '';
         var w = 100 / b.lanes;
         return '<button class="bk-resv' + (r.status === 'done' ? ' done' : '') + '" data-act="bk-open" data-id="' + h(r.id) + '" ' +
-          'style="--c:' + h(c.color) + ';top:' + px(start) + 'px;height:' + (px(end) - px(start) - 2) + 'px;left:calc(' + (b.lane * w) + '% + 2px);width:calc(' + w + '% - 4px)">' +
+          'style="top:' + px(start) + 'px;height:' + (px(end) - px(start) - 2) + 'px;left:calc(' + (b.lane * w) + '% + 2px);width:calc(' + w + '% - 4px)">' +
           '<b>' + h(r.start) + ' ' + h(r.customer || '（名前なし）') + (r.status === 'done' ? ' ✓' : '') + '</b>' +
           '<span>' + h(menuText(r) || r.memo || '') + '</span></button>';
       }).join('');
       return '<div class="bk-col" style="height:' + height + 'px">' + slots + blocks + '</div>';
-    }).join('');
+    })();
 
     var nowLine = '';
     if (bookDate === App.today()) {
       var now = App.toMin(App.nowTime());
       if (now >= open && now <= close) nowLine = '<div class="bk-now" style="top:' + px(now) + 'px"></div>';
     }
-
-    var heads = cols.map(function (c) {
-      return '<div class="bk-colhead" style="--c:' + h(c.color) + '">' + h(c.name) + '</div>';
-    }).join('');
 
     main.innerHTML =
       '<div class="bk">' +
@@ -96,8 +86,7 @@
           '<button class="primary" data-act="bk-new">＋ 予約を追加</button>' +
         '</div>' +
         '<div class="bk-scroll">' +
-          '<div class="bk-grid" style="grid-template-columns:58px repeat(' + cols.length + ',minmax(150px,1fr))">' +
-            '<div class="bk-corner"></div>' + heads +
+          '<div class="bk-grid">' +
             '<div class="bk-times" style="height:' + height + 'px">' + times + '</div>' + colsHtml +
             (nowLine ? '<div class="bk-nowwrap">' + nowLine + '</div>' : '') +
           '</div>' +
@@ -116,7 +105,7 @@
   function openForm(r) {
     App.draft = {
       id: r.id || null, date: r.date, start: r.start, minutes: String(r.minutes || 60),
-      staffId: r.staffId || '', customer: r.customer || '', phone: r.phone || '',
+      customer: r.customer || '', phone: r.phone || '',
       menuIds: (r.menuIds || []).slice(), memo: r.memo || '', status: r.status || 'booked',
       saleId: r.saleId || null, minutesTouched: !!r.id
     };
@@ -134,9 +123,6 @@
     for (t = 15; t <= 480; t += 15) {
       durOpts += '<option value="' + t + '"' + (t === cur ? ' selected' : '') + '>' + App.durLabel(t) + '</option>';
     }
-    var staffOpts = '<option value="">指名なし</option>' + App.activeStaff().map(function (x) {
-      return '<option value="' + h(x.id) + '"' + (x.id === d.staffId ? ' selected' : '') + '>' + h(x.name) + '</option>';
-    }).join('');
     var chips = App.s.menu.filter(function (m) { return m.minutes > 0 || d.menuIds.indexOf(m.id) >= 0; }).map(function (m) {
       return '<button class="chip' + (d.menuIds.indexOf(m.id) >= 0 ? ' on' : '') + '" data-act="rv-menu" data-id="' + h(m.id) + '">' + h(m.name) + '</button>';
     }).join('');
@@ -147,7 +133,6 @@
         '<label>お客様名<input type="text" data-inp="draft" data-f="customer" value="' + h(d.customer) + '" autocomplete="off"></label>' +
         '<label>電話番号<input type="tel" data-inp="draft" data-f="phone" value="' + h(d.phone) + '" autocomplete="off"></label>' +
         '<label>日付<input type="date" data-chg="draft" data-f="date" value="' + h(d.date) + '"></label>' +
-        '<label>担当<select data-chg="draft" data-f="staffId">' + staffOpts + '</select></label>' +
         '<label>開始<select data-chg="draft" data-f="start">' + timeOpts + '</select></label>' +
         '<label>所要時間<select data-chg="rv-minutes">' + durOpts + '</select></label>' +
       '</div>' +
@@ -167,7 +152,7 @@
   }
 
   App.actions['bk-slot'] = function (el) {
-    openForm({ date: bookDate, start: el.dataset.time, staffId: el.dataset.staff, minutes: 60 });
+    openForm({ date: bookDate, start: el.dataset.time, minutes: 60 });
   };
   App.actions['bk-new'] = function () {
     var st = App.s.settings, start = st.openTime;
@@ -175,7 +160,7 @@
       var now = Math.ceil(App.toMin(App.nowTime()) / 15) * 15;
       if (now >= App.toMin(st.openTime) && now < App.toMin(st.closeTime)) start = App.fromMin(now);
     }
-    openForm({ date: bookDate, start: start, staffId: '', minutes: 60 });
+    openForm({ date: bookDate, start: start, minutes: 60 });
   };
   App.actions['bk-open'] = function (el) {
     var r = App.s.reservations.find(function (x) { return x.id === el.dataset.id; });
@@ -197,7 +182,7 @@
     if (!d.date) { App.toast('日付を入れてください', true); return null; }
     var rec = {
       id: d.id || App.uid(), date: d.date, start: d.start, minutes: Number(d.minutes) || 60,
-      staffId: d.staffId || '', customer: d.customer.trim(), phone: d.phone.trim(),
+      customer: d.customer.trim(), phone: d.phone.trim(),
       menuIds: d.menuIds.slice(), memo: d.memo.trim(), status: status || d.status, saleId: d.saleId || null
     };
     App.putRecord('reservations', rec);
@@ -226,7 +211,7 @@
     var rec = saveDraft();
     if (!rec) return;
     var t = App.newTicket();
-    t.customer = rec.customer; t.staffId = rec.staffId; t.resvId = rec.id;
+    t.customer = rec.customer; t.resvId = rec.id;
     rec.menuIds.forEach(function (id) {
       var m = App.menuById(id);
       if (m) t.items.push({ menuId: m.id, catId: m.catId, name: m.name, price: m.price, qty: 1 });
