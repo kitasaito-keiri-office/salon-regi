@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="サロンレジ">
+<meta name="theme-color" content="#f6f3ee">
+<meta name="format-detection" content="telephone=no">
+<title>サロンレジ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+  <div class="brand" id="brand">サロンレジ</div>
+  <nav id="nav">
+    <button data-act="go" data-view="register">会計</button>
+    <button data-act="go" data-view="booking">予約表</button>
+    <button data-act="go" data-view="sales">売上</button>
+    <button data-act="go" data-view="closing">レジ締め</button>
+    <button data-act="go" data-view="settings">設定</button>
+  </nav>
+  <div class="clock" id="clock"></div>
+</header>
+<main id="main"><p class="loading">読み込み中…</p></main>
+<div id="modal" hidden></div>
+<div id="toast" hidden></div>
+
+<script src="js/db.js"></script>
+<script src="js/kaikeio.js"></script>
+<script src="js/square.js"></script>
+<script src="js/app.js"></script>
+<script src="js/register.js"></script>
+<script src="js/booking.js"></script>
+<script src="js/sales.js"></script>
+<script src="js/closing.js"></script>
+<script src="js/settings.js"></script>
+<script>App.start();</script>
+</body>
+</html>
