@@ -1,5 +1,6 @@
 /* 予約表。お店で何年も使っている紙の予約表と同じ形にする：
    横に1時間ごとの時刻、上下に2日分。1日は「日付と時刻の行」「予約の行」「memo の行」。
+   「2段」にすると、1日を前半と後半の2段に分けて、マスを広くする。
    夜中を過ぎた時刻（翌1:00 など）は 25:00 のように、その日の続きとして持つ。 */
 (function () {
   'use strict';
@@ -8,11 +9,12 @@
   var HEAD_H = 36;       // 日付と時刻の行の高さ
   var resvH = 124;       // 予約の行の高さ（画面の高さに合わせて描くたびに決める）
   var bookDate = null;
+  var fitH = null;       // 実際に測った予約表の高さ（描き直すときだけ使う）
 
   function range() {
     var st = App.s.settings;
     var a = Number(st.bookStartHour), b = Number(st.bookEndHour);
-    if (!(b > a)) { a = 8; b = 26; }
+    if (!(b > a)) { a = 8; b = 27; }
     return { open: a * 60, close: b * 60, hours: b - a, startHour: a };
   }
   function resvOn(date) {
@@ -43,7 +45,21 @@
     return out;
   }
 
-  function dayHtml(date, rg, hw, slot) {
+  /* 2段のときは、時間を前半と後半に分ける（19時間なら 10時間と9時間） */
+  function tiersOf(rg, rows) {
+    if (rows !== 2 || rg.hours < 2) return [rg];
+    var first = Math.ceil(rg.hours / 2), mid = rg.open + first * 60;
+    return [
+      { open: rg.open, close: mid, hours: first, startHour: rg.startHour },
+      { open: mid, close: rg.close, hours: rg.hours - first, startHour: rg.startHour + first }
+    ];
+  }
+
+  function dayHtml(date, tiers, hw, slot) {
+    return '<div class="sh-day">' + tiers.map(function (tr, i) { return tierHtml(date, tr, hw, slot, i === 0); }).join('') + '</div>';
+  }
+
+  function tierHtml(date, rg, hw, slot, showDate) {
     var px = function (m) { return (m - rg.open) / 60 * hw; };
     var width = rg.hours * hw, i, t;
     var memos = App.s.memos[date] || {};
@@ -52,7 +68,7 @@
     for (i = 0; i < rg.hours; i++) {
       // 幅が狭いときは「10:00」でなく「10」と書く
       hours += '<div class="sh-hour' + (i === 0 ? ' first' : '') + '" style="left:' + (i * hw) + 'px;width:' + hw + 'px">' +
-        (hw < 58 ? String((rg.startHour + i) % 24) : App.timeLabel(rg.open + i * 60)) + '</div>';
+        (hw < 50 ? String((rg.startHour + i) % 24) : App.timeLabel(rg.open + i * 60)) + '</div>';
     }
 
     var slots = '', n = 0;
@@ -87,8 +103,8 @@
         'data-act="bk-memo" data-date="' + date + '" data-key="' + key + '" aria-label="' + App.timeLabel(Number(key)) + ' の memo">' + h(text) + '</button>';
     }
 
-    return '<div class="sh-day">' +
-      '<div class="sh-row sh-head"><div class="sh-label sh-date">' + App.dateShort(date) + '</div>' +
+    return '<div class="sh-tier">' +
+      '<div class="sh-row sh-head"><div class="sh-label sh-date">' + (showDate ? App.dateShort(date) : '') + '</div>' +
         '<div class="sh-track" style="width:' + width + 'px">' + hours + '</div></div>' +
       '<div class="sh-row sh-resv" style="height:' + resvH + 'px"><div class="sh-label"><span class="sh-vert">予約</span></div>' +
         '<div class="sh-track" style="width:' + width + 'px">' + slots + blocks + now + '</div></div>' +
@@ -100,13 +116,16 @@
   App.views.booking = function (main) {
     if (!bookDate) bookDate = App.today();
     var rg = range(), slot = Number(App.s.settings.slotMin) || 30;
+    var rows = Number(App.s.settings.bookRows) === 2 ? 2 : 1;
+    var tiers = tiersOf(rg, rows);
     var next = App.addDays(bookDate, 1);
     var avail = main.clientWidth - 32 - LABEL_W - 4;
-    // 8:00〜翌2:00 の全部が、横にずらさなくても1画面に入る幅にする
-    var hw = Math.max(30, avail / rg.hours);
+    // 全部の時間が、横にずらさなくても1画面に入る幅にする（2段なら長いほうの段に合わせる）
+    var hw = Math.max(30, avail / tiers[0].hours);
     // 紙と同じく、2日分で画面の縦がちょうど埋まる高さにする（予約：memo ＝ 1：0.62）
-    var availH = main.clientHeight - 12 - 58 - 18 - 4;
-    resvH = Math.max(100, Math.min(220, Math.floor((availH / 2 - HEAD_H - 3) / 1.62)));
+    var availH = fitH !== null ? fitH : main.clientHeight - 12 - 58 - 18 - 4;
+    var perTier = availH / 2 / tiers.length;
+    resvH = Math.max(56, Math.min(220, Math.floor((perTier - HEAD_H - 3) / 1.62)));
     var days = [bookDate, next];
     var all = resvOn(bookDate).concat(resvOn(next));
     var live = all.filter(function (r) { return r.status !== 'cancel'; });
@@ -121,16 +140,23 @@
           '<input type="date" value="' + bookDate + '" data-chg="bk-date" aria-label="日付">' +
           '<strong class="tb-title">' + App.dateLabel(bookDate) + '・' + App.dateLabel(next) + '</strong>' +
           '<span class="tb-count">予約 ' + live.length + '件</span>' +
+          '<div class="seg"><button class="' + (rows === 1 ? 'on' : '') + '" data-act="bk-rows" data-v="1">1段</button>' +
+          '<button class="' + (rows === 2 ? 'on' : '') + '" data-act="bk-rows" data-v="2">2段</button></div>' +
           '<button class="primary" data-act="bk-new">＋ 予約を追加</button>' +
         '</div>' +
-        '<div class="bk-scroll"><div class="bk-sheet">' +
-          days.map(function (d) { return dayHtml(d, rg, hw, slot); }).join('') +
+        '<div class="bk-scroll"><div class="bk-sheet' + (rows === 2 ? ' compact' : '') + '">' +
+          days.map(function (d) { return dayHtml(d, tiers, hw, slot); }).join('') +
         '</div></div>' +
         (cancelled.length ? '<div class="bk-cancelled">キャンセル済み：' + cancelled.map(function (r) {
           return '<button data-act="bk-open" data-id="' + h(r.id) + '">' + App.dateShort(r.date) + ' ' + App.timeLabel(App.toMin(r.start)) + ' ' + h(r.customer || '（名前なし）') + '</button>';
         }).join('') + '</div>' : '') +
       '</div>';
 
+    // 上の帯が2行に折り返したときなどは、実際の高さを測ってもう一度描く
+    if (fitH === null) {
+      var real = main.querySelector('.bk-scroll').clientHeight - 2;
+      if (Math.abs(real - availH) > 2) { fitH = real; App.views.booking(main); fitH = null; }
+    }
   };
 
   /* iPad を縦横に回したら、時刻の幅を合わせ直す */
@@ -140,6 +166,7 @@
     resizeTimer = setTimeout(function () { if (App.view === 'booking' && App.$('#modal').hidden) App.render(); }, 200);
   });
 
+  App.actions['bk-rows'] = function (el) { App.s.settings.bookRows = Number(el.dataset.v); App.saveKv('settings'); App.render(); };
   App.actions['bk-move'] = function (el) { bookDate = App.addDays(bookDate, Number(el.dataset.d)); App.render(); };
   App.actions['bk-today'] = function () { bookDate = App.today(); App.render(); };
   App.changes['bk-date'] = function (el) { if (el.value) { bookDate = el.value; App.render(); } };

@@ -47,7 +47,9 @@
   var DEFAULT_SETTINGS = {
     storeName: '',
     bookStartHour: 8,    // 予約表の左端（8:00）
-    bookEndHour: 26,     // 予約表の右端（26 = 翌2:00）
+    bookEndHour: 27,     // 予約表の右端（27 = 翌3:00）
+    bookRows: 1,         // 予約表の段数（1段 / 2段）
+    rangeV: 0,           // 古い右端（翌2:00）を翌3:00 に直したかどうか
     slotMin: 30,
     floatDefault: 30000,
     recordCard: true,
@@ -100,6 +102,11 @@
       Store.STORES.forEach(function (name, i) { if (name !== 'kv') s[name] = res[i] || []; });
       (res[Store.STORES.indexOf('kv')] || []).forEach(function (r) { kv[r.id] = r.value; });
       s.settings = merge(DEFAULT_SETTINGS, kv.settings);
+      if (!s.settings.rangeV) { // 2026-11-29 予約表の右端を翌2:00 から翌3:00 に広げた
+        s.settings.bookEndHour = Math.max(Number(s.settings.bookEndHour) || 0, 27);
+        s.settings.rangeV = 1;
+        if (kv.settings) Store.put('kv', { id: 'settings', value: s.settings }).catch(App.fail);
+      }
       var first = !kv.cats && !kv.menu;
       var sample = sampleMasters();
       s.cats = kv.cats || sample.cats;
