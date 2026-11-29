@@ -7,8 +7,7 @@
   var LABEL_W = 48;      // 左の見出しの幅
   var HEAD_H = 36;       // 日付と時刻の行の高さ
   var resvH = 124;       // 予約の行の高さ（画面の高さに合わせて描くたびに決める）
-  var VISIBLE_HOURS = 11; // 紙と同じく、画面の横幅に 11 時間（10:00〜20:00）が入る大きさにする
-  var bookDate = null, scrollFor = null, keepScroll = 0;
+  var bookDate = null;
 
   function range() {
     var st = App.s.settings;
@@ -51,8 +50,9 @@
 
     var hours = '';
     for (i = 0; i < rg.hours; i++) {
+      // 幅が狭いときは「10:00」でなく「10」と書く
       hours += '<div class="sh-hour' + (i === 0 ? ' first' : '') + '" style="left:' + (i * hw) + 'px;width:' + hw + 'px">' +
-        App.timeLabel(rg.open + i * 60) + '</div>';
+        (hw < 58 ? String((rg.startHour + i) % 24) : App.timeLabel(rg.open + i * 60)) + '</div>';
     }
 
     var slots = '', n = 0;
@@ -70,7 +70,8 @@
       var lh = inner / b.lanes;
       return '<button class="bk-resv' + (r.status === 'done' ? ' done' : '') + '" data-act="bk-open" data-id="' + h(r.id) + '" ' +
         'style="left:' + (px(start) + 2) + 'px;width:' + (px(end) - px(start) - 4) + 'px;top:' + (4 + b.lane * lh) + 'px;height:' + (lh - 3) + 'px">' +
-        '<b>' + App.timeLabel(s) + ' ' + h(r.customer || '（名前なし）') + (r.status === 'done' ? ' ✓' : '') + '</b>' +
+        '<b>' + h(r.customer || '（名前なし）') + (r.status === 'done' ? ' ✓' : '') + '</b>' +
+        '<small>' + App.timeLabel(s) + '〜' + App.timeLabel(s + (r.minutes || 0)) + '</small>' +
         '<span>' + h(menuText(r) || r.memo || '') + '</span></button>';
     }).join('');
     var now = '';
@@ -101,7 +102,8 @@
     var rg = range(), slot = Number(App.s.settings.slotMin) || 30;
     var next = App.addDays(bookDate, 1);
     var avail = main.clientWidth - 32 - LABEL_W - 4;
-    var hw = Math.max(72, Math.floor(avail / VISIBLE_HOURS));
+    // 8:00〜翌2:00 の全部が、横にずらさなくても1画面に入る幅にする
+    var hw = Math.max(30, avail / rg.hours);
     // 紙と同じく、2日分で画面の縦がちょうど埋まる高さにする（予約：memo ＝ 1：0.62）
     var availH = main.clientHeight - 12 - 58 - 18 - 4;
     resvH = Math.max(100, Math.min(220, Math.floor((availH / 2 - HEAD_H - 3) / 1.62)));
@@ -129,17 +131,6 @@
         }).join('') + '</div>' : '') +
       '</div>';
 
-    /* 横のスクロール位置：同じ日を見ている間は保ち、日を変えたら 10:00（それより早い予約があればそこ）から見せる */
-    var sc = main.querySelector('.bk-scroll');
-    if (scrollFor === bookDate) sc.scrollLeft = keepScroll;
-    else {
-      var first = Math.min.apply(null, [10 * 60].concat(live.map(function (r) { return App.toMin(r.start); })));
-      first = Math.max(rg.open, Math.floor(first / 60) * 60);
-      sc.scrollLeft = (first - rg.open) / 60 * hw;
-      scrollFor = bookDate;
-    }
-    keepScroll = sc.scrollLeft;
-    sc.addEventListener('scroll', function () { keepScroll = sc.scrollLeft; }, { passive: true });
   };
 
   /* iPad を縦横に回したら、時刻の幅を合わせ直す */
