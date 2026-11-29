@@ -33,13 +33,21 @@
       ' value="' + h(v) + '" data-chg="set" data-k="' + key + '" autocomplete="off"></label>';
   }
 
+  function hourSelect(label, key, from, to) {
+    var v = Number(App.s.settings[key]), opts = '';
+    for (var x = from; x <= to; x++) {
+      opts += '<option value="' + x + '"' + (x === v ? ' selected' : '') + '>' + (x >= 24 ? '翌' + (x - 24) : x) + ':00</option>';
+    }
+    return '<label>' + label + '<select data-chg="set" data-k="' + key + '" data-type="int">' + opts + '</select></label>';
+  }
+
   /* ---------- お店 ---------- */
   function storeView() {
     var st = App.s.settings;
     return '<section class="card"><h3>お店</h3>' +
         field('店名（会計王の補助摘要に入ります）', 'storeName') +
-        '<div class="form2">' + field('予約表の開始時刻', 'openTime', { type: 'time' }) + field('予約表の終了時刻', 'closeTime', { type: 'time' }) + '</div>' +
-        '<label>予約表の1コマ<select data-chg="set" data-k="slotMin" data-type="int">' +
+        '<div class="form2">' + hourSelect('予約表の左端', 'bookStartHour', 5, 12) + hourSelect('予約表の右端', 'bookEndHour', 18, 29) + '</div>' +
+        '<label>予約表で押したときの時刻の刻み<select data-chg="set" data-k="slotMin" data-type="int">' +
           [15, 30, 60].map(function (n) { return '<option value="' + n + '"' + (Number(st.slotMin) === n ? ' selected' : '') + '>' + n + '分</option>'; }).join('') +
         '</select></label>' +
       '</section>' +
@@ -148,7 +156,7 @@
     var s = App.s;
     return '<section class="card"><h3>バックアップ</h3>' +
         '<p class="note">データはこの iPad の中だけにあります。iPad の故障や Safari のデータ消去で失われるので、定期的にバックアップを保存してください。</p>' +
-        '<p>会計 ' + s.sales.length + '件　／　予約 ' + s.reservations.length + '件　／　レジ締め ' + s.closings.length + '日分</p>' +
+        '<p>会計 ' + s.sales.length + '件　／　予約 ' + s.reservations.length + '件　／　memo ' + Object.keys(s.memos).length + '日分　／　レジ締め ' + s.closings.length + '日分</p>' +
         '<button class="primary big" data-act="bk-export">バックアップを保存する</button>' +
       '</section>' +
       '<section class="card"><h3>バックアップから戻す</h3>' +
@@ -156,7 +164,7 @@
         '<label class="filebtn">バックアップのファイルを選ぶ<input type="file" accept=".json,application/json" data-chg="bk-import" hidden></label>' +
       '</section>';
   }
-  var KEYS = ['settings', 'cats', 'menu'];
+  var KEYS = ['settings', 'cats', 'menu', 'memos'];
   var LISTS = ['sales', 'reservations', 'cashMoves', 'closings'];
   App.actions['bk-export'] = function () {
     var data = { app: 'salon-regi', version: 1, savedAt: App.today() + ' ' + App.nowTime() };

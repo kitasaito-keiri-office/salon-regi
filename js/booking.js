@@ -1,19 +1,30 @@
-/* 予約表（1日を時間の行で見る。スタッフは1人なので列は1本）。 */
+/* 予約表。お店で何年も使っている紙の予約表と同じ形にする：
+   横に1時間ごとの時刻、上下に2日分。1日は「日付と時刻の行」「予約の行」「memo の行」。
+   夜中を過ぎた時刻（翌1:00 など）は 25:00 のように、その日の続きとして持つ。 */
 (function () {
   'use strict';
   var App = window.App, h = App.h;
-  var ROW_H = 46;         // 1コマの高さ（px）
-  var bookDate = null;
+  var LABEL_W = 48;      // 左の見出しの幅
+  var HEAD_H = 36;       // 日付と時刻の行の高さ
+  var resvH = 124;       // 予約の行の高さ（画面の高さに合わせて描くたびに決める）
+  var VISIBLE_HOURS = 11; // 紙と同じく、画面の横幅に 11 時間（10:00〜20:00）が入る大きさにする
+  var bookDate = null, scrollFor = null, keepScroll = 0;
 
+  function range() {
+    var st = App.s.settings;
+    var a = Number(st.bookStartHour), b = Number(st.bookEndHour);
+    if (!(b > a)) { a = 8; b = 26; }
+    return { open: a * 60, close: b * 60, hours: b - a, startHour: a };
+  }
   function resvOn(date) {
     return App.s.reservations.filter(function (r) { return r.date === date; });
   }
   function menuText(r) {
-    var names = (r.menuIds || []).map(function (id) { var m = App.menuById(id); return m ? m.name : null; }).filter(Boolean);
-    return names.join('・');
+    return (r.menuIds || []).map(function (id) { var m = App.menuById(id); return m ? m.name : null; })
+      .filter(Boolean).join('・');
   }
 
-  /* 同じ列で時間が重なる予約を横に並べる */
+  /* 時間が重なる予約は、行の中で上下に分けて並べる */
   function layout(list) {
     var sorted = list.slice().sort(function (a, b) { return App.toMin(a.start) - App.toMin(b.start); });
     var out = [], cluster = [], clusterEnd = -1, lanes = [];
@@ -33,46 +44,71 @@
     return out;
   }
 
+  function dayHtml(date, rg, hw, slot) {
+    var px = function (m) { return (m - rg.open) / 60 * hw; };
+    var width = rg.hours * hw, i, t;
+    var memos = App.s.memos[date] || {};
+
+    var hours = '';
+    for (i = 0; i < rg.hours; i++) {
+      hours += '<div class="sh-hour' + (i === 0 ? ' first' : '') + '" style="left:' + (i * hw) + 'px;width:' + hw + 'px">' +
+        App.timeLabel(rg.open + i * 60) + '</div>';
+    }
+
+    var slots = '', n = 0;
+    for (t = rg.open; t < rg.close; t += slot, n++) {
+      slots += '<button class="sh-slot' + (t % 60 === 0 ? ' hour' : '') + (n === 0 ? ' first' : '') + '" ' +
+        'style="left:' + px(t) + 'px;width:' + (slot / 60 * hw) + 'px" data-act="bk-slot" data-date="' + date + '" ' +
+        'data-time="' + App.fromMin(t) + '" aria-label="' + App.dateShort(date) + ' ' + App.timeLabel(t) + ' に予約を追加"></button>';
+    }
+    var live = resvOn(date).filter(function (r) { return r.status !== 'cancel'; });
+    var inner = resvH - 8;
+    var blocks = layout(live).map(function (b) {
+      var r = b.r, s = App.toMin(r.start);
+      var start = Math.max(rg.open, s), end = Math.min(rg.close, s + Math.max(15, r.minutes || 0));
+      if (end <= rg.open || start >= rg.close) return '';
+      var lh = inner / b.lanes;
+      return '<button class="bk-resv' + (r.status === 'done' ? ' done' : '') + '" data-act="bk-open" data-id="' + h(r.id) + '" ' +
+        'style="left:' + (px(start) + 2) + 'px;width:' + (px(end) - px(start) - 4) + 'px;top:' + (4 + b.lane * lh) + 'px;height:' + (lh - 3) + 'px">' +
+        '<b>' + App.timeLabel(s) + ' ' + h(r.customer || '（名前なし）') + (r.status === 'done' ? ' ✓' : '') + '</b>' +
+        '<span>' + h(menuText(r) || r.memo || '') + '</span></button>';
+    }).join('');
+    var now = '';
+    if (date === App.today()) {
+      var nm = App.toMin(App.nowTime());
+      if (nm >= rg.open && nm <= rg.close) now = '<div class="bk-now" style="left:' + px(nm) + 'px"></div>';
+    }
+
+    var memoCells = '';
+    for (i = 0; i < rg.hours; i++) {
+      var key = String(rg.open + i * 60), text = memos[key] || '';
+      memoCells += '<button class="sh-memo' + (i === 0 ? ' first' : '') + '" style="left:' + (i * hw) + 'px;width:' + hw + 'px" ' +
+        'data-act="bk-memo" data-date="' + date + '" data-key="' + key + '" aria-label="' + App.timeLabel(Number(key)) + ' の memo">' + h(text) + '</button>';
+    }
+
+    return '<div class="sh-day">' +
+      '<div class="sh-row sh-head"><div class="sh-label sh-date">' + App.dateShort(date) + '</div>' +
+        '<div class="sh-track" style="width:' + width + 'px">' + hours + '</div></div>' +
+      '<div class="sh-row sh-resv" style="height:' + resvH + 'px"><div class="sh-label"><span class="sh-vert">予約</span></div>' +
+        '<div class="sh-track" style="width:' + width + 'px">' + slots + blocks + now + '</div></div>' +
+      '<div class="sh-row sh-memorow" style="height:' + Math.round(resvH * 0.62) + 'px"><div class="sh-label"><span class="sh-vert">memo</span></div>' +
+        '<div class="sh-track" style="width:' + width + 'px">' + memoCells + '</div></div>' +
+    '</div>';
+  }
+
   App.views.booking = function (main) {
     if (!bookDate) bookDate = App.today();
-    var st = App.s.settings, slot = Number(st.slotMin) || 30;
-    var open = App.toMin(st.openTime), close = App.toMin(st.closeTime);
-    if (close <= open) close = open + 60;
-    var all = resvOn(bookDate);
+    var rg = range(), slot = Number(App.s.settings.slotMin) || 30;
+    var next = App.addDays(bookDate, 1);
+    var avail = main.clientWidth - 32 - LABEL_W - 4;
+    var hw = Math.max(72, Math.floor(avail / VISIBLE_HOURS));
+    // 紙と同じく、2日分で画面の縦がちょうど埋まる高さにする（予約：memo ＝ 1：0.62）
+    var availH = main.clientHeight - 12 - 58 - 18 - 4;
+    resvH = Math.max(100, Math.min(220, Math.floor((availH / 2 - HEAD_H - 3) / 1.62)));
+    var days = [bookDate, next];
+    var all = resvOn(bookDate).concat(resvOn(next));
     var live = all.filter(function (r) { return r.status !== 'cancel'; });
     var cancelled = all.filter(function (r) { return r.status === 'cancel'; });
-    var height = Math.ceil((close - open) / slot) * ROW_H;
-    var px = function (min) { return (min - open) / slot * ROW_H; };
-
-    var times = '';
-    for (var t = open; t < close; t += slot) {
-      times += '<div class="bk-time" style="top:' + px(t) + 'px">' + (t % 60 === 0 || slot >= 30 ? App.fromMin(t) : '') + '</div>';
-    }
-
-    var colsHtml = (function () {
-      var slots = '';
-      for (var t = open; t < close; t += slot) {
-        slots += '<button class="bk-slot' + (t % 60 === 0 ? ' hour' : '') + '" style="top:' + px(t) + 'px;height:' + ROW_H + 'px" ' +
-          'data-act="bk-slot" data-time="' + App.fromMin(t) + '" aria-label="' + App.fromMin(t) + ' に予約を追加"></button>';
-      }
-      var blocks = layout(live).map(function (b) {
-        var r = b.r, start = Math.max(open, App.toMin(r.start));
-        var end = Math.min(close, App.toMin(r.start) + Math.max(15, r.minutes || 0));
-        if (end <= open || start >= close) return '';
-        var w = 100 / b.lanes;
-        return '<button class="bk-resv' + (r.status === 'done' ? ' done' : '') + '" data-act="bk-open" data-id="' + h(r.id) + '" ' +
-          'style="top:' + px(start) + 'px;height:' + (px(end) - px(start) - 2) + 'px;left:calc(' + (b.lane * w) + '% + 2px);width:calc(' + w + '% - 4px)">' +
-          '<b>' + h(r.start) + ' ' + h(r.customer || '（名前なし）') + (r.status === 'done' ? ' ✓' : '') + '</b>' +
-          '<span>' + h(menuText(r) || r.memo || '') + '</span></button>';
-      }).join('');
-      return '<div class="bk-col" style="height:' + height + 'px">' + slots + blocks + '</div>';
-    })();
-
-    var nowLine = '';
-    if (bookDate === App.today()) {
-      var now = App.toMin(App.nowTime());
-      if (now >= open && now <= close) nowLine = '<div class="bk-now" style="top:' + px(now) + 'px"></div>';
-    }
 
     main.innerHTML =
       '<div class="bk">' +
@@ -81,25 +117,64 @@
           '<button data-act="bk-today"' + (bookDate === App.today() ? ' disabled' : '') + '>今日</button>' +
           '<button data-act="bk-move" data-d="1">翌日 ›</button>' +
           '<input type="date" value="' + bookDate + '" data-chg="bk-date" aria-label="日付">' +
-          '<strong class="tb-title">' + App.dateLabel(bookDate) + '</strong>' +
+          '<strong class="tb-title">' + App.dateLabel(bookDate) + '・' + App.dateLabel(next) + '</strong>' +
           '<span class="tb-count">予約 ' + live.length + '件</span>' +
           '<button class="primary" data-act="bk-new">＋ 予約を追加</button>' +
         '</div>' +
-        '<div class="bk-scroll">' +
-          '<div class="bk-grid">' +
-            '<div class="bk-times" style="height:' + height + 'px">' + times + '</div>' + colsHtml +
-            (nowLine ? '<div class="bk-nowwrap">' + nowLine + '</div>' : '') +
-          '</div>' +
-        '</div>' +
+        '<div class="bk-scroll"><div class="bk-sheet">' +
+          days.map(function (d) { return dayHtml(d, rg, hw, slot); }).join('') +
+        '</div></div>' +
         (cancelled.length ? '<div class="bk-cancelled">キャンセル済み：' + cancelled.map(function (r) {
-          return '<button data-act="bk-open" data-id="' + h(r.id) + '">' + h(r.start) + ' ' + h(r.customer || '（名前なし）') + '</button>';
+          return '<button data-act="bk-open" data-id="' + h(r.id) + '">' + App.dateShort(r.date) + ' ' + App.timeLabel(App.toMin(r.start)) + ' ' + h(r.customer || '（名前なし）') + '</button>';
         }).join('') + '</div>' : '') +
       '</div>';
+
+    /* 横のスクロール位置：同じ日を見ている間は保ち、日を変えたら 10:00（それより早い予約があればそこ）から見せる */
+    var sc = main.querySelector('.bk-scroll');
+    if (scrollFor === bookDate) sc.scrollLeft = keepScroll;
+    else {
+      var first = Math.min.apply(null, [10 * 60].concat(live.map(function (r) { return App.toMin(r.start); })));
+      first = Math.max(rg.open, Math.floor(first / 60) * 60);
+      sc.scrollLeft = (first - rg.open) / 60 * hw;
+      scrollFor = bookDate;
+    }
+    keepScroll = sc.scrollLeft;
+    sc.addEventListener('scroll', function () { keepScroll = sc.scrollLeft; }, { passive: true });
   };
+
+  /* iPad を縦横に回したら、時刻の幅を合わせ直す */
+  var resizeTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () { if (App.view === 'booking' && App.$('#modal').hidden) App.render(); }, 200);
+  });
 
   App.actions['bk-move'] = function (el) { bookDate = App.addDays(bookDate, Number(el.dataset.d)); App.render(); };
   App.actions['bk-today'] = function () { bookDate = App.today(); App.render(); };
   App.changes['bk-date'] = function (el) { if (el.value) { bookDate = el.value; App.render(); } };
+
+  /* ---------- memo の行 ---------- */
+  App.actions['bk-memo'] = function (el) {
+    var date = el.dataset.date, key = el.dataset.key;
+    var cur = (App.s.memos[date] || {})[key] || '';
+    App.draft = { date: date, key: key, text: cur };
+    App.modal(
+      '<h2>memo　' + App.dateShort(date) + ' ' + App.timeLabel(Number(key)) + '</h2>' +
+      '<textarea rows="4" data-inp="draft" data-f="text">' + h(cur) + '</textarea>' +
+      '<div class="sheet-btns"><button data-act="modal-close">やめる</button><button class="primary" data-act="bk-memo-ok">保存</button></div>');
+    var ta = App.$('#modal textarea');
+    if (ta) ta.focus();
+  };
+  App.actions['bk-memo-ok'] = function () {
+    var d = App.draft, memos = App.s.memos, text = String(d.text || '').trim();
+    if (text) (memos[d.date] = memos[d.date] || {})[d.key] = text;
+    else if (memos[d.date]) {
+      delete memos[d.date][d.key];
+      if (!Object.keys(memos[d.date]).length) delete memos[d.date];
+    }
+    App.saveKv('memos');
+    App.closeModal(); App.render();
+  };
 
   /* ---------- 予約の入力窓 ---------- */
   function openForm(r) {
@@ -112,12 +187,12 @@
     drawForm();
   }
   function drawForm() {
-    var d = App.draft, st = App.s.settings;
-    var open = App.toMin(st.openTime), close = App.toMin(st.closeTime);
+    var d = App.draft, rg = range();
     var timeOpts = '', t;
     var startMin = App.toMin(d.start);
-    for (t = Math.min(open, startMin); t < Math.max(close, startMin + 15); t += 15) {
-      timeOpts += '<option' + (t === startMin ? ' selected' : '') + '>' + App.fromMin(t) + '</option>';
+    for (t = Math.min(rg.open, startMin); t < Math.max(rg.close, startMin + 15); t += 15) {
+      timeOpts += '<option value="' + App.fromMin(t) + '"' + (t === startMin ? ' selected' : '') + '>' +
+        (t >= 1440 ? '翌' : '') + App.timeLabel(t) + '</option>';
     }
     var durOpts = '', cur = Number(d.minutes);
     for (t = 15; t <= 480; t += 15) {
@@ -152,13 +227,13 @@
   }
 
   App.actions['bk-slot'] = function (el) {
-    openForm({ date: bookDate, start: el.dataset.time, minutes: 60 });
+    openForm({ date: el.dataset.date, start: el.dataset.time, minutes: 60 });
   };
   App.actions['bk-new'] = function () {
-    var st = App.s.settings, start = st.openTime;
+    var rg = range(), start = App.fromMin(Math.max(rg.open, 10 * 60));
     if (bookDate === App.today()) {
       var now = Math.ceil(App.toMin(App.nowTime()) / 15) * 15;
-      if (now >= App.toMin(st.openTime) && now < App.toMin(st.closeTime)) start = App.fromMin(now);
+      if (now >= rg.open && now < rg.close) start = App.fromMin(now);
     }
     openForm({ date: bookDate, start: start, minutes: 60 });
   };
@@ -191,7 +266,8 @@
   App.actions['rv-save'] = function () {
     var rec = saveDraft();
     if (!rec) return;
-    bookDate = rec.date;
+    // 画面に出ている2日のどちらでもない日にした予約は、その日を開いて見せる
+    if (rec.date !== bookDate && rec.date !== App.addDays(bookDate, 1)) bookDate = rec.date;
     App.closeModal(); App.render(); App.toast('予約を保存しました');
   };
   App.actions['rv-cancel'] = function () {

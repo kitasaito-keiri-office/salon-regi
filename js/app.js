@@ -27,6 +27,12 @@
     var d = App.parseDate(s);
     return (d.getMonth() + 1) + '月' + d.getDate() + '日(' + WEEK[d.getDay()] + ')';
   };
+  App.dateShort = function (s) {
+    var d = App.parseDate(s);
+    return (d.getMonth() + 1) + '/' + d.getDate() + '(' + WEEK[d.getDay()] + ')';
+  };
+  /* 25:30 のような夜中過ぎの時刻を 1:30 と書く */
+  App.timeLabel = function (min) { return (Math.floor(min / 60) % 24) + ':' + App.pad2(min % 60); };
   App.toMin = function (t) { var p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1]); };
   App.fromMin = function (m) { return App.pad2(Math.floor(m / 60)) + ':' + App.pad2(m % 60); };
   App.durLabel = function (m) {
@@ -40,8 +46,8 @@
   /* ---------- 初期値 ---------- */
   var DEFAULT_SETTINGS = {
     storeName: '',
-    openTime: '09:00',
-    closeTime: '20:00',
+    bookStartHour: 8,    // 予約表の左端（8:00）
+    bookEndHour: 26,     // 予約表の右端（26 = 翌2:00）
     slotMin: 30,
     floatDefault: 30000,
     recordCard: true,
@@ -98,6 +104,7 @@
       var sample = sampleMasters();
       s.cats = kv.cats || sample.cats;
       s.menu = kv.menu || sample.menu;
+      s.memos = kv.memos || {};
       if (first) return Promise.all(['settings', 'cats', 'menu'].map(App.saveKv));
     });
   };

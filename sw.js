@@ -1,6 +1,6 @@
 /* 電波が切れても開けるように、アプリの部品を iPad の中に置いておく。
    部品を直したら VERSION の数字を上げる（古い控えが入れ替わる）。 */
-var VERSION = 'salon-regi-v4';
+var VERSION = 'salon-regi-v5';
 var FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/db.js', 'js/kaikeio.js', 'js/square.js', 'js/app.js', 'js/register.js',
