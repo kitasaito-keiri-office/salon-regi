@@ -3,17 +3,18 @@
   'use strict';
   var App = window.App, h = App.h, yen = App.yen;
   var tab = 'store';
+  App.settingsTab = tab;
 
   function tabs() {
-    return '<div class="seg tabs">' + [['store', 'お店'], ['menu', 'メニュー'], ['kaikeio', '会計王'], ['backup', 'バックアップ']].map(function (x) {
+    return '<div class="seg tabs">' + [['store', 'お店'], ['menu', 'メニュー'], ['kaikeio', '会計王'], ['cloud', '連携'], ['backup', 'バックアップ']].map(function (x) {
       return '<button class="' + (tab === x[0] ? 'on' : '') + '" data-act="st-tab" data-t="' + x[0] + '">' + x[1] + '</button>';
     }).join('') + '</div>';
   }
   App.views.settings = function (main) {
-    var body = tab === 'store' ? storeView() : tab === 'menu' ? menuView() : tab === 'kaikeio' ? kaikeioView() : backupView();
+    var body = tab === 'store' ? storeView() : tab === 'menu' ? menuView() : tab === 'kaikeio' ? kaikeioView() : tab === 'cloud' ? App.cloudView() : backupView();
     main.innerHTML = '<div class="page narrow">' + tabs() + body + '</div>';
   };
-  App.actions['st-tab'] = function (el) { tab = el.dataset.t; App.render(); };
+  App.actions['st-tab'] = function (el) { tab = App.settingsTab = el.dataset.t; App.render(); };
 
   /* 設定の1項目を変える（data-chg="set" data-k="kaikeio.cashCode" data-type="int"） */
   App.changes.set = function (el) {

@@ -9,6 +9,8 @@
     changes: {},      // data-chg（確定時）
     inputs: {},       // data-inp（入力のたび）
     view: 'register',
+    // iPhone（画面の短いほうが 600px 未満）では予約表と連携だけを出す
+    isPhone: Math.min(screen.width, screen.height) < 600,
     draft: null       // 開いている入力窓の下書き
   };
 
@@ -186,6 +188,7 @@
       s.menu = kv.menu || sample.menu;
       s.memos = kv.memos || {};
       s.dayRules = kv.dayRules || {};   // 日ごとの例外（臨時休業・臨時営業）
+      s.syncMeta = kv.syncMeta || {};   // memo・臨時の営業を最後に合わせた時刻（js/sync.js）
       if (first) return Promise.all(['settings', 'cats', 'menu'].map(App.saveKv));
     });
   };
@@ -323,7 +326,9 @@
   App.start = function () {
     App.load().then(function () {
       tick(); setInterval(tick, 20000);
-      App.go('register');
+      if (App.isPhone) document.body.classList.add('phone');
+      App.go(App.isPhone ? 'booking' : 'register');
+      if (App.cloud) App.cloud.start();
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       var secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
       if ('serviceWorker' in navigator && secure) navigator.serviceWorker.register('sw.js').catch(function () {});

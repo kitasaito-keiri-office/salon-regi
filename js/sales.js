@@ -146,7 +146,10 @@
     Object.keys(days).sort().forEach(function (date) {
       var d = days[date];
       if (d.cash > 0) entries.push({ date: date, kind: 'cash', amount: d.cash });
-      if (d.card !== null) {
+      if (!sq) {
+        // CSV が無いときは、お店が会計で「カード」を押した金額（手数料は出さない）
+        if (d.regCard > 0) entries.push({ date: date, kind: 'card', amount: d.regCard });
+      } else if (d.card !== null) {
         if (d.card < 0) problems.push(App.dateLabel(date) + '：カード売上がマイナス（返金）のため出力しません。会計王で手入力してください');
         else if (d.card > 0) entries.push({ date: date, kind: 'card', amount: d.card });
         if (k.outputFee) {
@@ -184,22 +187,23 @@
         (p.outside ? '<p class="warn-line">期間の外の日が ' + p.outside + '日分あります（出力しません）。</p>' : '') +
         (sq.warnings.length ? '<p class="warn-line">' + sq.warnings.slice(0, 5).map(h).join('<br>') + (sq.warnings.length > 5 ? '<br>ほか ' + (sq.warnings.length - 5) + '件' : '') + '</p>' : '');
     } else {
-      sqBox = '<p class="note">Square のマイページ（取引履歴）から出した CSV を選ぶと、カード売上と手数料も同じファイルに入ります。選ばなければ現金売上だけを出力します。</p>';
+      sqBox = '<p class="note">いまは、お店が会計で「カード」を押した金額で出力します（手数料は出しません）。</p>' +
+        '<p class="note">Square のマイページ（取引履歴）から出した CSV を選ぶと、カード売上は Square の金額になり、決済手数料の仕訳も出せます。</p>';
     }
 
     return '<div class="ex">' +
       '<section class="card"><h3>1. 期間</h3>' +
         '<div class="row"><input type="date" value="' + ex.from + '" data-chg="ex-f" data-f="from" aria-label="開始日"><span>〜</span>' +
         '<input type="date" value="' + ex.to + '" data-chg="ex-f" data-f="to" aria-label="終了日"></div></section>' +
-      '<section class="card"><h3>2. Square のカード売上（CSV）</h3>' + sqBox +
+      '<section class="card"><h3>2. カード売上（Square の CSV は任意）</h3>' + sqBox +
         '<label class="filebtn">CSV を選ぶ<input type="file" accept=".csv,text/csv" data-chg="ex-sq" hidden></label>' +
-        '<label class="check"><input type="checkbox" data-chg="ex-k" data-f="outputFee"' + (k.outputFee ? ' checked' : '') + '>決済手数料の仕訳も出力する（支払手数料 ／ 売掛金）</label>' +
+        (sq ? '<label class="check"><input type="checkbox" data-chg="ex-k" data-f="outputFee"' + (k.outputFee ? ' checked' : '') + '>決済手数料の仕訳も出力する（支払手数料 ／ 売掛金）</label>' : '') +
       '</section>' +
       '<section class="card"><h3>3. 中身を確かめる</h3>' +
         (dates.length
           ? '<table class="tbl small"><thead><tr><th>日付</th><th class="r">現金（レジ）</th><th class="r">カード（Square）</th><th class="r">手数料</th><th class="r">レジのカード記録</th><th class="r">差</th></tr></thead><tbody>' + rows +
             '<tr class="strong"><td>合計</td><td class="r">' + yen(sum.cash) + '</td><td class="r">' + (sq ? yen(sum.card) : '—') + '</td><td class="r">' + (sq ? yen(sum.fee) : '—') + '</td><td class="r dim">' + yen(sum.regCard) + '</td><td></td></tr></tbody></table>' +
-            '<p class="note">「差」は、Square の金額とレジに記録したカード会計の差です。出力するのは Square の金額です。</p>'
+            '<p class="note">' + (sq ? '「差」は、Square の金額とレジに記録したカード会計の差です。出力するのは Square の金額です。' : '出力するのは「レジのカード記録」の金額です。') + '</p>'
           : '<p class="empty">この期間の売上はありません</p>') +
         (p.problems.length ? '<p class="warn-line">' + p.problems.map(h).join('<br>') + '</p>' : '') +
       '</section>' +

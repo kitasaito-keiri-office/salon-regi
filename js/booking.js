@@ -162,8 +162,99 @@
     '</div>';
   }
 
+  /* ---------- iPhone：1日分を縦に（上から下へ時刻）。空き・お休みの色は iPad と同じ ---------- */
+  var HH = 56;               // 1時間の高さ
+  var phoneScroll = {};      // 日ごとの縦のスクロール位置
+  function phoneView(main) {
+    var rg = range(), slot = Number(App.s.settings.slotMin) || 30, date = bookDate;
+    var info = App.hoursFor(date);
+    var all = resvOn(date);
+    var live = all.filter(function (r) { return r.status !== 'cancel'; });
+    var cancelled = all.filter(function (r) { return r.status === 'cancel'; });
+    var gaps = gapsFor(date, info, live), unit = unitMin();
+    var people = App.sum(gaps, function (g) { return Math.floor((g[1] - g[0]) / unit); });
+    var over = date < App.today() || (date === App.today() && App.toMin(App.nowTime()) >= info.close);
+    var badge = info.closed ? '<em class="sd-off">' + h(info.label) + '</em>'
+      : over ? '' : people ? '<em class="sd-ok">あと' + people + '人</em>' : '<em class="sd-full">満</em>';
+    var py = function (m) { return (m - rg.open) / 60 * HH; };
+    var i, t, n;
+
+    var times = '', memoCells = '', memos = App.s.memos[date] || {};
+    for (i = 0; i < rg.hours; i++) {
+      times += '<div class="ph-time' + (i === 0 ? ' first' : '') + '" style="top:' + (i * HH) + 'px">' + App.timeLabel(rg.open + i * 60) + '</div>';
+      var key = String(rg.open + i * 60);
+      memoCells += '<button class="ph-memo' + (i === 0 ? ' first' : '') + '" style="top:' + (i * HH) + 'px" data-act="bk-memo" data-date="' + date + '" data-key="' + key + '" aria-label="' + App.timeLabel(Number(key)) + ' の memo">' + h(memos[key] || '') + '</button>';
+    }
+    var band = function (a, b, cls, inner) {
+      a = Math.max(a, rg.open); b = Math.min(b, rg.close);
+      return b > a ? '<div class="' + cls + '" style="top:' + py(a) + 'px;height:' + (py(b) - py(a)) + 'px">' + (inner || '') + '</div>' : '';
+    };
+    var shade = '';
+    if (info.closed) shade = band(rg.open, rg.close, 'sh-closed', h(info.label));
+    else {
+      shade = band(rg.open, info.open, 'sh-off') + band(info.close, rg.close, 'sh-off');
+      gaps.forEach(function (g) {
+        var len = g[1] - g[0], ok = len >= unit;
+        shade += band(g[0], g[1], 'sh-free' + (ok ? '' : ' short'), ok ? '<b>あと' + Math.floor(len / unit) + '人</b><span>空き ' + App.durLabel(len) + '</span>' : '');
+      });
+    }
+    var slots = '';
+    for (t = rg.open, n = 0; t < rg.close; t += slot, n++) {
+      slots += '<button class="ph-slot' + (t % 60 === 0 ? ' hour' : '') + (n === 0 ? ' first' : '') + '" style="top:' + py(t) + 'px;height:' + (slot / 60 * HH) + 'px" ' +
+        'data-act="bk-slot" data-date="' + date + '" data-time="' + App.fromMin(t) + '" aria-label="' + App.timeLabel(t) + ' に予約を追加"></button>';
+    }
+    var blocks = layout(live).map(function (b) {
+      var r = b.r, s = App.toMin(r.start);
+      var start = Math.max(rg.open, s), end = Math.min(rg.close, s + Math.max(15, r.minutes || 0));
+      if (end <= rg.open || start >= rg.close) return '';
+      var w = 100 / b.lanes;
+      return '<button class="bk-resv' + (r.status === 'done' ? ' done' : '') + '" data-act="bk-open" data-id="' + h(r.id) + '" ' +
+        'style="top:' + (py(start) + 2) + 'px;height:' + (py(end) - py(start) - 4) + 'px;left:calc(' + (b.lane * w) + '% + 3px);width:calc(' + w + '% - 6px)">' +
+        '<b>' + h(r.customer || '（名前なし）') + (r.status === 'done' ? ' ✓' : '') + '</b>' +
+        '<small>' + App.timeLabel(s) + '〜' + App.timeLabel(s + (r.minutes || 0)) + '</small>' +
+        '<span>' + h(menuText(r) || r.memo || '') + '</span></button>';
+    }).join('');
+    var now = '';
+    if (date === App.today()) {
+      var nm = App.toMin(App.nowTime());
+      if (nm >= rg.open && nm <= rg.close) now = '<div class="bk-now" style="top:' + py(nm) + 'px"></div>';
+    }
+
+    main.innerHTML = '<div class="ph">' +
+      '<div class="ph-bar">' +
+        '<button data-act="bk-move" data-d="-1" aria-label="前の日">‹</button>' +
+        '<button class="ph-date' + (info.exception ? ' ex' : '') + '" data-act="bk-dayrule" data-date="' + date + '">' + App.dateLabel(date) + badge + '</button>' +
+        '<button data-act="bk-move" data-d="1" aria-label="次の日">›</button>' +
+      '</div>' +
+      '<div class="ph-bar2">' +
+        '<button data-act="bk-today"' + (date === App.today() ? ' disabled' : '') + '>今日</button>' +
+        '<input type="date" value="' + date + '" data-chg="bk-date" aria-label="日付">' +
+        '<button class="primary" data-act="bk-new">＋ 予約</button>' +
+      '</div>' +
+      '<div class="ph-scroll"><div class="ph-grid" style="height:' + (rg.hours * HH) + 'px">' +
+        '<div class="ph-times">' + times + '</div>' +
+        '<div class="ph-track">' + shade + slots + blocks + now + '</div>' +
+        '<div class="ph-memos">' + memoCells + '</div>' +
+      '</div></div>' +
+      (cancelled.length ? '<div class="bk-cancelled">キャンセル済み：' + cancelled.map(function (r) {
+        return '<button data-act="bk-open" data-id="' + h(r.id) + '">' + App.timeLabel(App.toMin(r.start)) + ' ' + h(r.customer || '（名前なし）') + '</button>';
+      }).join('') + '</div>' : '') +
+    '</div>';
+
+    // 同じ日は前の位置のまま、日を変えたら今の時刻（今日）か開店の少し前から見せる
+    var sc = main.querySelector('.ph-scroll');
+    if (phoneScroll[date] !== undefined) sc.scrollTop = phoneScroll[date];
+    else {
+      var target = date === App.today() ? App.toMin(App.nowTime()) - 60 : (info.closed ? 10 * 60 : info.open) - 30;
+      sc.scrollTop = Math.max(0, py(Math.max(rg.open, target)));
+    }
+    phoneScroll[date] = sc.scrollTop;
+    sc.addEventListener('scroll', function () { phoneScroll[date] = sc.scrollTop; }, { passive: true });
+  }
+
   App.views.booking = function (main) {
     if (!bookDate) bookDate = App.today();
+    if (App.isPhone) return phoneView(main);
     var rg = range(), slot = Number(App.s.settings.slotMin) || 30;
     var tiers = tiersOf(rg);
     var next = App.addDays(bookDate, 1);
@@ -322,7 +413,7 @@
         '<span class="grow"></span>' +
         '<button data-act="modal-close">閉じる</button>' +
         '<button class="primary" data-act="rv-save">保存</button>' +
-        (d.status === 'booked' ? '<button class="primary alt" data-act="rv-checkout">会計へ</button>' : '') +
+        (d.status === 'booked' && !App.isPhone ? '<button class="primary alt" data-act="rv-checkout">会計へ</button>' : '') +
       '</div>',
       { wide: true });
   }
