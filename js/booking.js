@@ -55,11 +55,39 @@
     ];
   }
 
-  function dayHtml(date, tiers, hw, slot) {
-    return '<div class="sh-day">' + tiers.map(function (tr, i) { return tierHtml(date, tr, hw, slot, i === 0); }).join('') + '</div>';
+  function unitMin() { return Math.max(15, Number(App.s.settings.unitMin) || 60); }
+
+  /* 空き時間＝営業時間の中で予約が入っていない時間。過ぎた時間は数えない */
+  function gapsFor(date, info, live) {
+    var today = App.today();
+    if (info.closed || date < today) return [];
+    var from = info.open, to = info.close;
+    if (date === today) from = Math.max(from, Math.ceil(App.toMin(App.nowTime()) / 15) * 15);
+    var busy = live.map(function (r) { var s = App.toMin(r.start); return [s, s + Math.max(15, r.minutes || 0)]; })
+      .sort(function (a, b) { return a[0] - b[0]; });
+    var gaps = [], cur = from;
+    busy.forEach(function (b) {
+      if (b[0] > cur) gaps.push([cur, Math.min(b[0], to)]);
+      cur = Math.max(cur, b[1]);
+    });
+    if (cur < to) gaps.push([cur, to]);
+    return gaps.filter(function (g) { return g[1] > g[0]; });
   }
 
-  function tierHtml(date, rg, hw, slot, showDate) {
+  function dayHtml(date, tiers, hw, slot) {
+    var info = App.hoursFor(date);
+    var live = resvOn(date).filter(function (r) { return r.status !== 'cancel'; });
+    var gaps = gapsFor(date, info, live), unit = unitMin();
+    var people = App.sum(gaps, function (g) { return Math.floor((g[1] - g[0]) / unit); });
+    var over = date < App.today() || (date === App.today() && App.toMin(App.nowTime()) >= info.close);
+    var badge = info.closed ? '<em class="sd-off">休み</em>'
+      : over ? '' : people ? '<em class="sd-ok">あと' + people + '人</em>' : '<em class="sd-full">満</em>';
+    var ctx = { date: date, info: info, live: live, gaps: gaps, unit: unit, badge: badge, tiers: tiers };
+    return '<div class="sh-day">' + tiers.map(function (tr, i) { return tierHtml(ctx, tr, hw, slot, i); }).join('') + '</div>';
+  }
+
+  function tierHtml(ctx, rg, hw, slot, tierIndex) {
+    var date = ctx.date, info = ctx.info, showDate = tierIndex === 0;
     var px = function (m) { return (m - rg.open) / 60 * hw; };
     var width = rg.hours * hw, i, t;
     var memos = App.s.memos[date] || {};
@@ -77,7 +105,25 @@
         'style="left:' + px(t) + 'px;width:' + (slot / 60 * hw) + 'px" data-act="bk-slot" data-date="' + date + '" ' +
         'data-time="' + App.fromMin(t) + '" aria-label="' + App.dateShort(date) + ' ' + App.timeLabel(t) + ' に予約を追加"></button>';
     }
-    var live = resvOn(date).filter(function (r) { return r.status !== 'cancel'; });
+    // お休み・営業時間の外・空き時間を、予約の下に色で塗る
+    var band = function (a, b, cls, inner) {
+      a = Math.max(a, rg.open); b = Math.min(b, rg.close);
+      return b > a ? '<div class="' + cls + '" style="left:' + px(a) + 'px;width:' + (px(b) - px(a)) + 'px">' + (inner || '') + '</div>' : '';
+    };
+    var shade = '';
+    if (info.closed) shade = band(rg.open, rg.close, 'sh-closed', showDate ? h(info.label) : '');
+    else {
+      shade = band(rg.open, info.open, 'sh-off') + band(info.close, rg.close, 'sh-off');
+      ctx.gaps.forEach(function (g) {
+        var len = g[1] - g[0], ok = len >= ctx.unit;
+        // 2段にまたがる空きは、長いほうの段にだけ数を書く
+        var pieces = ctx.tiers.map(function (tr) { return Math.max(0, Math.min(g[1], tr.close) - Math.max(g[0], tr.open)); });
+        var labelHere = pieces.indexOf(Math.max.apply(null, pieces)) === tierIndex;
+        var text = ok && labelHere ? '<b>あと' + Math.floor(len / ctx.unit) + '人</b><span>空き ' + App.durLabel(len) + '</span>' : '';
+        shade += band(g[0], g[1], 'sh-free' + (ok ? '' : ' short'), text);
+      });
+    }
+    var live = ctx.live;
     var inner = resvH - 8;
     var blocks = layout(live).map(function (b) {
       var r = b.r, s = App.toMin(r.start);
@@ -104,10 +150,13 @@
     }
 
     return '<div class="sh-tier">' +
-      '<div class="sh-row sh-head"><div class="sh-label sh-date">' + (showDate ? App.dateShort(date) : '') + '</div>' +
+      '<div class="sh-row sh-head">' + (showDate
+        ? '<button class="sh-label sh-date' + (info.exception ? ' ex' : '') + '" data-act="bk-dayrule" data-date="' + date + '" aria-label="' + App.dateShort(date) + ' の営業を変える">' +
+            App.dateShort(date) + ctx.badge + '</button>'
+        : '<div class="sh-label sh-date"></div>') +
         '<div class="sh-track" style="width:' + width + 'px">' + hours + '</div></div>' +
       '<div class="sh-row sh-resv" style="height:' + resvH + 'px"><div class="sh-label"><span class="sh-vert">予約</span></div>' +
-        '<div class="sh-track" style="width:' + width + 'px">' + slots + blocks + now + '</div></div>' +
+        '<div class="sh-track" style="width:' + width + 'px">' + shade + slots + blocks + now + '</div></div>' +
       '<div class="sh-row sh-memorow" style="height:' + Math.round(resvH * 0.62) + 'px"><div class="sh-label"><span class="sh-vert">memo</span></div>' +
         '<div class="sh-track" style="width:' + width + 'px">' + memoCells + '</div></div>' +
     '</div>';
@@ -166,6 +215,44 @@
   App.actions['bk-move'] = function (el) { bookDate = App.addDays(bookDate, Number(el.dataset.d)); App.render(); };
   App.actions['bk-today'] = function () { bookDate = App.today(); App.render(); };
   App.changes['bk-date'] = function (el) { if (el.value) { bookDate = el.value; App.render(); } };
+
+  /* ---------- 日ごとの例外（日付を押す）：臨時休業・臨時営業・時間の変更 ---------- */
+  App.actions['bk-dayrule'] = function (el) {
+    var date = el.dataset.date, ex = App.s.dayRules[date], base = App.hoursFor(date, true);
+    App.draft = {
+      date: date, mode: ex ? (ex.closed ? 'closed' : 'open') : 'normal',
+      open: ex && !ex.closed ? Number(ex.open) : base.open, close: ex && !ex.closed ? Number(ex.close) : base.close
+    };
+    drawDayRule();
+  };
+  function drawDayRule() {
+    var d = App.draft, base = App.hoursFor(d.date, true), rg = range();
+    var usual = base.closed ? base.label : App.timeLabel(base.open) + '〜' + App.timeLabel(base.close) + (base.label ? '（' + base.label + '）' : '');
+    var seg = [['normal', 'いつもどおり'], ['closed', '休みにする'], ['open', '時間を決めて営業']].map(function (m) {
+      return '<button class="' + (d.mode === m[0] ? 'on' : '') + '" data-act="dr-mode" data-m="' + m[0] + '">' + m[1] + '</button>';
+    }).join('');
+    App.modal(
+      '<h2>' + App.dateLabel(d.date) + ' の営業</h2>' +
+      '<p class="note">いつもは：' + h(usual) + '</p>' +
+      '<div class="seg">' + seg + '</div>' +
+      (d.mode === 'open'
+        ? '<div class="form2"><label>開店<select data-chg="dr-time" data-f="open">' + App.timeOptions(d.open, rg.open, rg.close) + '</select></label>' +
+          '<label>閉店<select data-chg="dr-time" data-f="close">' + App.timeOptions(d.close, rg.open, rg.close) + '</select></label></div>'
+        : '') +
+      '<p class="note">稼ぎ時の定休日の営業や、年末年始のお休みなどに使います。</p>' +
+      '<div class="sheet-btns"><button data-act="modal-close">やめる</button><button class="primary" data-act="dr-ok">保存</button></div>');
+  }
+  App.actions['dr-mode'] = function (el) { App.draft.mode = el.dataset.m; drawDayRule(); };
+  App.changes['dr-time'] = function (el) { App.draft[el.dataset.f] = Number(el.value); };
+  App.actions['dr-ok'] = function () {
+    var d = App.draft;
+    if (d.mode === 'open' && !(d.close > d.open)) { App.toast('閉店は開店より後にしてください', true); return; }
+    if (d.mode === 'normal') delete App.s.dayRules[d.date];
+    else App.s.dayRules[d.date] = d.mode === 'closed' ? { closed: true } : { open: d.open, close: d.close };
+    App.saveKv('dayRules');
+    App.closeModal(); App.render();
+    App.toast(App.dateShort(d.date) + '：' + (d.mode === 'normal' ? 'いつもどおりに戻しました' : d.mode === 'closed' ? '休みにしました' : App.timeLabel(d.open) + '〜' + App.timeLabel(d.close) + ' で営業'));
+  };
 
   /* ---------- memo の行 ---------- */
   App.actions['bk-memo'] = function (el) {

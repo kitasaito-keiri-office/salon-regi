@@ -41,6 +41,70 @@
     return '<label>' + label + '<select data-chg="set" data-k="' + key + '" data-type="int">' + opts + '</select></label>';
   }
 
+  /* ---------- 営業時間 ---------- */
+  var WD = ['日', '月', '火', '水', '木', '金', '土'];
+  function timeSel(key, val) {
+    var st = App.s.settings;
+    return '<select data-chg="set" data-k="' + key + '" data-type="int" data-redraw="1">' +
+      App.timeOptions(Number(val), st.bookStartHour * 60, st.bookEndHour * 60) + '</select>';
+  }
+  function hoursView() {
+    var st = App.s.settings;
+    var rows = [1, 2, 3, 4, 5, 6, 0].map(function (wd) {
+      var w = st.week[wd];
+      var mode = '<select data-chg="set" data-k="week.' + wd + '.mode" data-redraw="1">' +
+        [['open', '営業'], ['closed', '毎週休み'], ['nth', '第○週だけ休み']].map(function (o) {
+          return '<option value="' + o[0] + '"' + (w.mode === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+        }).join('') + '</select>';
+      var times = w.mode === 'closed' ? '<span class="dim">休み</span>'
+        : timeSel('week.' + wd + '.open', w.open) + '<span>〜</span>' + timeSel('week.' + wd + '.close', w.close);
+      var nth = w.mode !== 'nth' ? '' : '<div class="nths">' + [1, 2, 3, 4, 5].map(function (n) {
+        return '<label class="check"><input type="checkbox" data-chg="st-nth" data-wd="' + wd + '" data-n="' + n + '"' +
+          ((w.nth || []).indexOf(n) >= 0 ? ' checked' : '') + '>第' + n + '</label>';
+      }).join('') + '<span class="dim">の' + WD[wd] + '曜は休み</span></div>';
+      return '<div class="hours-row"><b>' + WD[wd] + '</b>' + mode + '<div class="hr-times">' + times + '</div>' + nth + '</div>';
+    }).join('');
+    var hd = st.holiday;
+    rows += '<div class="hours-row"><b>祝</b><select data-chg="st-holmode">' +
+      '<option value="open"' + (hd.closed ? '' : ' selected') + '>営業</option><option value="closed"' + (hd.closed ? ' selected' : '') + '>休み</option></select>' +
+      '<div class="hr-times">' + (hd.closed ? '<span class="dim">休み</span>' : timeSel('holiday.open', hd.open) + '<span>〜</span>' + timeSel('holiday.close', hd.close)) + '</div></div>';
+
+    var today = App.today();
+    var exList = Object.keys(App.s.dayRules).filter(function (d) { return d >= today; }).sort().map(function (d) {
+      var r = App.s.dayRules[d];
+      return '<div class="list-row"><span class="grow">' + App.dateLabel(d) + '</span><span>' +
+        (r.closed ? '休み' : App.timeLabel(r.open) + '〜' + App.timeLabel(r.close) + ' で営業') + '</span>' +
+        '<button class="danger-text" data-act="st-ex-del" data-date="' + d + '">取り消す</button></div>';
+    }).join('');
+    var units = [30, 45, 60, 90, 120].map(function (n) {
+      return '<option value="' + n + '"' + (Number(st.unitMin) === n ? ' selected' : '') + '>' + App.durLabel(n) + '</option>';
+    }).join('');
+
+    return '<section class="card"><h3>いつもの営業時間</h3>' + rows +
+        '<label class="check"><input type="checkbox" data-chg="set" data-k="holidayOpensClosed"' + (st.holidayOpensClosed ? ' checked' : '') + '>定休日が祝日のときは営業する（祝日の時間で）</label>' +
+        '<p class="note">営業時間の外は予約表で薄い色になり、空きの数に入りません（予約は入れられます）。</p>' +
+      '</section>' +
+      '<section class="card"><h3>臨時の営業・お休み（これからの分）</h3>' +
+        (exList || '<p class="note">ありません。</p>') +
+        '<p class="note">予約表の日付のマスを押すと、その日だけ休みにしたり、定休日に営業したりできます。</p>' +
+      '</section>' +
+      '<section class="card"><h3>空きの数え方</h3>' +
+        '<label>1人分の時間（この長さで「あと何人」を数えます）<select data-chg="set" data-k="unitMin" data-type="int">' + units + '</select></label>' +
+      '</section>';
+  }
+  App.changes['st-nth'] = function (el) {
+    var w = App.s.settings.week[Number(el.dataset.wd)], n = Number(el.dataset.n);
+    w.nth = (w.nth || []).filter(function (x) { return x !== n; });
+    if (el.checked) w.nth.push(n);
+    w.nth.sort();
+    App.saveKv('settings');
+  };
+  App.changes['st-holmode'] = function (el) { App.s.settings.holiday.closed = el.value === 'closed'; App.saveKv('settings'); App.render(); };
+  App.actions['st-ex-del'] = function (el) {
+    delete App.s.dayRules[el.dataset.date];
+    App.saveKv('dayRules'); App.render();
+  };
+
   /* ---------- お店 ---------- */
   function storeView() {
     var st = App.s.settings;
@@ -51,6 +115,7 @@
           [15, 30, 60].map(function (n) { return '<option value="' + n + '"' + (Number(st.slotMin) === n ? ' selected' : '') + '>' + n + '分</option>'; }).join('') +
         '</select></label>' +
       '</section>' +
+      hoursView() +
       '<section class="card"><h3>レジ</h3>' +
         field('釣銭準備金（レジ締めの初期値）', 'floatDefault', { int: true }) +
         '<label class="check"><input type="checkbox" data-chg="set" data-k="recordCard"' + (st.recordCard ? ' checked' : '') + '>カード払いの会計もレジに記録する（会計画面に「カード」ボタンを出す）</label>' +
@@ -164,7 +229,7 @@
         '<label class="filebtn">バックアップのファイルを選ぶ<input type="file" accept=".json,application/json" data-chg="bk-import" hidden></label>' +
       '</section>';
   }
-  var KEYS = ['settings', 'cats', 'menu', 'memos'];
+  var KEYS = ['settings', 'cats', 'menu', 'memos', 'dayRules'];
   var LISTS = ['sales', 'reservations', 'cashMoves', 'closings'];
   App.actions['bk-export'] = function () {
     var data = { app: 'salon-regi', version: 1, savedAt: App.today() + ' ' + App.nowTime() };

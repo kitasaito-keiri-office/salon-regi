@@ -33,6 +33,67 @@
   };
   /* 25:30 のような夜中過ぎの時刻を 1:30 と書く */
   App.timeLabel = function (min) { return (Math.floor(min / 60) % 24) + ':' + App.pad2(min % 60); };
+  /* ---------- 日本の祝日（振替休日・国民の休日を含む） ---------- */
+  var holidayCache = {};
+  function jpHolidays(y) {
+    var map = {};
+    var add = function (m, d, name) { map[y + '-' + App.pad2(m) + '-' + App.pad2(d)] = name; };
+    var nthMon = function (m, n) { var first = new Date(y, m - 1, 1).getDay(); return 1 + ((8 - first) % 7) + (n - 1) * 7; };
+    var eq = function (base) { return Math.floor(base + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4)); };
+    add(1, 1, '元日'); add(1, nthMon(1, 2), '成人の日'); add(2, 11, '建国記念の日'); add(2, 23, '天皇誕生日');
+    add(3, eq(20.8431), '春分の日'); add(4, 29, '昭和の日');
+    add(5, 3, '憲法記念日'); add(5, 4, 'みどりの日'); add(5, 5, 'こどもの日');
+    add(7, nthMon(7, 3), '海の日'); add(8, 11, '山の日'); add(9, nthMon(9, 3), '敬老の日');
+    add(9, eq(23.2488), '秋分の日'); add(10, nthMon(10, 2), 'スポーツの日');
+    add(11, 3, '文化の日'); add(11, 23, '勤労感謝の日');
+    Object.keys(map).forEach(function (k) {           // 祝日にはさまれた日は国民の休日
+      var mid = App.addDays(k, 1);
+      if (map[App.addDays(k, 2)] && !map[mid] && App.parseDate(mid).getDay() !== 0) map[mid] = '国民の休日';
+    });
+    Object.keys(map).sort().forEach(function (k) {    // 日曜の祝日は、次の平日が振替休日
+      if (App.parseDate(k).getDay() !== 0) return;
+      var n = App.addDays(k, 1);
+      while (map[n]) n = App.addDays(n, 1);
+      map[n] = '振替休日';
+    });
+    return map;
+  }
+  App.holidayName = function (date) {
+    var y = Number(date.slice(0, 4));
+    if (!holidayCache[y]) holidayCache[y] = jpHolidays(y);
+    return holidayCache[y][date] || '';
+  };
+
+  /* その日の営業：{closed, open, close, label}。日ごとの例外 → 祝日 → 曜日の順に決める */
+  App.hoursFor = function (date, ignoreException) {
+    var st = App.s.settings, d = App.parseDate(date);
+    var w = (st.week || [])[d.getDay()] || { mode: 'closed', nth: [], open: 660, close: 1260 };
+    var open = Number(w.open), close = Number(w.close);
+    var ex = !ignoreException && App.s.dayRules[date];
+    if (ex) {
+      return ex.closed ? { closed: true, open: open, close: close, label: '臨時休業', exception: true }
+                       : { closed: false, open: Number(ex.open), close: Number(ex.close), label: '臨時の営業', exception: true };
+    }
+    var weekClosed = w.mode === 'closed' || (w.mode === 'nth' && (w.nth || []).indexOf(Math.ceil(d.getDate() / 7)) >= 0);
+    var hol = App.holidayName(date);
+    if (hol && !(weekClosed && !st.holidayOpensClosed)) {
+      var hd = st.holiday || {};
+      if (hd.closed) return { closed: true, open: open, close: close, label: hol };
+      return { closed: false, open: Number(hd.open), close: Number(hd.close), label: hol };
+    }
+    if (weekClosed) return { closed: true, open: open, close: close, label: hol ? '定休日・' + hol : '定休日' };
+    return { closed: false, open: open, close: close, label: '' };
+  };
+
+  /* 時刻の選択肢（15分ごと。夜中過ぎは「翌1:00」） */
+  App.timeOptions = function (selected, from, to) {
+    var out = '';
+    for (var t = from; t <= to; t += 15) {
+      out += '<option value="' + t + '"' + (t === selected ? ' selected' : '') + '>' + (t >= 1440 ? '翌' : '') + App.timeLabel(t) + '</option>';
+    }
+    return out;
+  };
+
   App.toMin = function (t) { var p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1]); };
   App.fromMin = function (m) { return App.pad2(Math.floor(m / 60)) + ':' + App.pad2(m % 60); };
   App.durLabel = function (m) {
@@ -49,6 +110,19 @@
     bookStartHour: 8,    // 予約表の左端（8:00）
     bookEndHour: 26,     // 予約表の右端（26 = 翌2:00）
     rangeV: 0,           // 右端の初期値を直した回数（古い保存を直すため）
+    unitMin: 60,         // 空きを「あと何人」と数えるときの1人分の時間（分）
+    // 曜日ごとの営業（0=日〜6=土）。mode: open=営業 / closed=毎週休み / nth=第○週だけ休み。時刻は 0:00 からの分
+    week: [
+      { mode: 'open', nth: [], open: 600, close: 1140 },     // 日 10:00〜19:00
+      { mode: 'closed', nth: [], open: 660, close: 1260 },   // 月 定休日
+      { mode: 'nth', nth: [1, 3], open: 660, close: 1260 },  // 火 第1・3火曜は休み
+      { mode: 'open', nth: [], open: 660, close: 1260 },     // 水 11:00〜21:00
+      { mode: 'open', nth: [], open: 660, close: 1260 },     // 木
+      { mode: 'open', nth: [], open: 660, close: 1260 },     // 金
+      { mode: 'open', nth: [], open: 660, close: 1260 }      // 土
+    ],
+    holiday: { closed: false, open: 600, close: 1140 },      // 祝日 10:00〜19:00
+    holidayOpensClosed: false,                               // 定休日が祝日のときも営業するか
     slotMin: 30,
     floatDefault: 30000,
     recordCard: true,
@@ -111,6 +185,7 @@
       s.cats = kv.cats || sample.cats;
       s.menu = kv.menu || sample.menu;
       s.memos = kv.memos || {};
+      s.dayRules = kv.dayRules || {};   // 日ごとの例外（臨時休業・臨時営業）
       if (first) return Promise.all(['settings', 'cats', 'menu'].map(App.saveKv));
     });
   };
