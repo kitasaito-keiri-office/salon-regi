@@ -26,11 +26,13 @@
     return 'R.' + pad2(y - 2018) + '/' + m[2] + '/' + m[3];
   }
 
+  /* 先頭行。会計王26の［仕訳データ出力］（データ形式「会計王２６」）の実物の1行目と同じ値。
+     会計王25のときは APPNAME="会計王２５" APPVER="25.02.00"。FMTVER と35列の見出しは25と同じ。 */
   function sfdHeader(now) {
     var d = now || new Date();
     var date = '' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate());
     var time = pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
-    return '//SFD FMTNAME="SIWAKE" FMTVER="3.04.00" APPNAME="会計王２５" APPVER="25.02.00" RTNDATE="' +
+    return '//SFD FMTNAME="SIWAKE" FMTVER="3.04.00" APPNAME="会計王２６" APPVER="26.00.00" RTNDATE="' +
       date + '" RTNTIME="' + time + '"';
   }
 
